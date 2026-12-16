@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gudang Kampus Perbanas — Dashboard Operasional</title>
+    <link rel="stylesheet" href="/static/style.css?v=5">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand-group" onclick="switchView('queue')" style="cursor:pointer;">
+                <div class="perbanas-mark">
+                    <img src="/static/perbanas-logo.png" alt="Perbanas Institute" class="perbanas-logo" height="40">
+                </div>
+                <div class="brand-divider"></div>
+                <div>
+                    <div class="brand-title">Gudang Kampus Perbanas</div>
+                    <div class="brand-sub">App B · Manajemen Stok &amp; Pemenuhan Pesanan</div>
+                </div>
+            </div>
+
+            <nav class="nav-tabs" aria-label="Navigasi Gudang">
+                <button class="tab-btn active" data-view="queue" onclick="switchView('queue')">
+                    Antrean &amp; Ringkasan <span id="queue-badge" class="pill-count">0</span>
+                </button>
+                <button class="tab-btn" data-view="actions" onclick="switchView('actions')">
+                    Detail &amp; DLQ <span id="dlq-badge" class="pill-count warn">0</span>
+                </button>
+                <button class="tab-btn" data-view="inventory" onclick="switchView('inventory')">Inventori</button>
+            </nav>
+
+            <div class="topbar-actions">
+                <div id="auth-area"></div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- VIEW 1: ANTREAN MASUK & RINGKASAN OPERASIONAL -->
+        <section id="view-queue" class="view-section active">
+            <div class="hero">
+                <div class="hero-blob"></div>
+                <div class="hero-copy">
+                    <span class="eyebrow">WAREHOUSE OPERATIONS · RABBITMQ WORKER + gRPC + KAFKA OUTBOX</span>
+                    <h1>Gudang Kampus Perbanas<br><span class="hero-gold">Antrean &amp; Kontrol Worker</span></h1>
+                    <p>Proses alokasi stok dari pesanan Toko Kampus, perbarui status pengemasan hingga siap diambil, dan kendalikan worker RabbitMQ.</p>
+                </div>
+                <div class="worker-panel">
+                    <div class="worker-row">
+                        <span>Worker RabbitMQ</span>
+                        <span id="worker-badge" class="worker-state">Memeriksa...</span>
+                    </div>
+                    <div class="worker-row sub">
+                        <span>API B &amp; gRPC Pre-check</span>
+                        <span id="health-pill" class="mono">checking...</span>
+                    </div>
+                    <div class="worker-actions">
+                        <button id="btn-pause-worker" class="btn-warn" onclick="toggleWorker(true)">Pause Worker</button>
+                        <button id="btn-resume-worker" class="btn-primary" onclick="toggleWorker(false)">Resume Worker</button>
+                    </div>
+                    <small class="muted">Memerlukan login <strong>operator_gudang</strong>. Saat dijeda, API &amp; gRPC tetap aktif.</small>
+                </div>
+            </div>
+
+            <div id="kpi-grid" class="kpi-grid"></div>
+
+            <div class="toolbar">
+                <div class="search-box">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" id="queue-search" placeholder="Cari TRX, Correlation ID, atau produk..." oninput="renderQueue()">
+                </div>
+                <div class="toolbar-inline">
+                    <select id="queue-status-filter" class="select-compact" onchange="renderQueue()">
+                        <option value="all">Semua Status</option>
+                        <option value="allocated">Dialokasikan (Perlu Dikemas)</option>
+                        <option value="dikemas">Dikemas (Perlu Siap Diambil)</option>
+                        <option value="siap_diambil">Siap Diambil</option>
+                        <option value="selesai">Selesai</option>
+                        <option value="rejected">Ditolak</option>
+                    </select>
+                    <button class="btn-secondary" onclick="refreshAll()">Refresh Data</button>
+                </div>
+            </div>
+
+            <div id="fulfillments-list" class="queue-stack">
+                <div class="state-box">Memuat antrean gudang...</div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: DETAIL TINDAKAN & FAILED QUEUE (DLQ) -->
+        <section id="view-actions" class="view-section">
+            <div class="split-layout">
+                <div class="panel">
+                    <div class="section-header-sm">
+                        <div>
+                            <span class="eyebrow">DETAIL FULFILLMENT &amp; OUTBOX EVENT</span>
+                            <h2>Tindakan Operator</h2>
+                        </div>
+                        <button class="btn-secondary" onclick="switchView('queue')">← Ke Antrean</button>
+                    </div>
+                    <div id="detail-content">
+                        <div class="state-box">Pilih salah satu transaksi dari Antrean Masuk untuk melihat detail dan outbox event-nya.</div>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="section-header-sm">
+                        <div>
+                            <span class="eyebrow">DEAD-LETTER QUEUE · PEMULIHAN MANUAL</span>
+                            <h2>Pesan Gagal (DLQ)</h2>
+                        </div>
+                        <button class="btn-secondary" onclick="loadFailedMessages()">Muat Ulang DLQ</button>
+                    </div>
+                    <div id="dlq-content">
+                        <div class="state-box">Login sebagai <strong>operator_gudang</strong> untuk memeriksa dan memulihkan pesan gagal.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: INVENTORI PRODUK -->
+        <section id="view-inventory" class="view-section">
+            <div class="section-header-sm">
+                <div>
+                    <span class="eyebrow">MASTER DATA GUDANG · 15 PRODUK PERBANAS</span>
+                    <h2>Inventori Produk Kampus</h2>
+                </div>
+                <div class="toolbar-inline">
+                    <input type="text" id="inv-search" class="input-compact" placeholder="Cari SKU atau nama produk..." oninput="renderInventory()">
+                </div>
+            </div>
+
+            <div id="products" class="product-grid">
+                <div class="state-box">Memuat produk...</div>
+            </div>
+        </section>
+    </main>
+
+    <!-- LOGIN MODAL -->
+    <div id="login-modal" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Login Operator Gudang</h3>
+                <button class="icon-close" onclick="closeLoginModal()" aria-label="Tutup">&times;</button>
+            </div>
+            <p class="muted">Aksi pembaruan status, pause/resume worker, restock, dan pemulihan DLQ hanya tersedia untuk role <code>operator_gudang</code>.</p>
+            <form onsubmit="submitLogin(event)">
+                <label class="field-label" for="login-username">Username</label>
+                <input id="login-username" class="field-input" type="text" value="operator" required>
+                <label class="field-label" for="login-password">Password</label>
+                <input id="login-password" class="field-input" type="password" value="operator123" required>
+                <div id="login-error" class="form-error hidden"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-ghost" onclick="closeLoginModal()">Cancel</button>
+                    <button type="submit" class="btn-primary">Masuk</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- REJECT ORDER MODAL -->
+    <div id="reject-modal" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Tolak Pesanan</h3>
+                <button class="icon-close" onclick="closeRejectModal()" aria-label="Tutup">&times;</button>
+            </div>
+            <p class="muted">Pesanan <strong id="reject-tx-label"></strong> akan ditandai <strong>Ditolak</strong> dan stok yang telah dialokasikan akan dikembalikan ke inventori.</p>
+            <form onsubmit="submitReject(event)">
+                <label class="field-label" for="reject-reason">Alasan Penolakan</label>
+                <input id="reject-reason" class="field-input" type="text" maxlength="240" placeholder="Contoh: Stok rusak / tidak layak kirim">
+                <div class="modal-actions">
+                    <button type="button" class="btn-ghost" onclick="closeRejectModal()">Cancel</button>
+                    <button type="submit" class="btn-danger">Tolak Pesanan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <span>Proyek Final EAI Kelompok 6 · Gudang Kampus Perbanas (App B)</span>
+        <span>gRPC Server :50051 · RabbitMQ Consumer · Kafka Outbox Producer</span>
+    </footer>
+
+    <script src="/static/script.js?v=5"></script>
+</body>
+</html>

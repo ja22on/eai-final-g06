@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+pydantic
+aio-pika
+aiokafka
+grpcio
+grpcio-tools
+protobuf
+httpx
+pytest
+pytest-asyncio

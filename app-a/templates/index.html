@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toko Kampus Perbanas — Portal Pemesanan</title>
+    <link rel="stylesheet" href="/static/style.css?v=6">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand-group" onclick="switchView('catalog')" style="cursor:pointer;">
+                <div class="perbanas-mark">
+                    <img src="/static/perbanas-logo.png" alt="Perbanas Institute" class="perbanas-logo" height="40">
+                </div>
+                <div class="brand-divider"></div>
+                <div>
+                    <div class="brand-title">Toko Kampus Perbanas</div>
+                    <div class="brand-sub">Belanja Praktis, Dukung Aktivitas Kampus!</div>
+                </div>
+            </div>
+
+            <div class="header-search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="catalog-search" placeholder="Cari produk..." oninput="onHeaderSearch()">
+            </div>
+
+            <div class="header-right">
+                <nav class="nav-pills" aria-label="Navigasi">
+                    <button class="nav-pill active" data-view="catalog" onclick="switchView('catalog')">Katalog</button>
+                    <button class="nav-pill" data-view="orders" onclick="switchView('orders')">
+                        Pesanan <span id="orders-badge" class="nav-count">0</span>
+                    </button>
+                    <button class="nav-pill" data-view="timeline" onclick="switchView('timeline')">Timeline</button>
+                </nav>
+
+                <button class="icon-btn cart-btn" onclick="switchView('catalog'); document.getElementById('cart-panel').scrollIntoView({behavior:'smooth'})" title="Keranjang Belanja">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                    <span id="cart-badge" class="cart-badge">0</span>
+                </button>
+
+                <div id="auth-area"></div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- VIEW 1: KATALOG & KERANJANG (Sesuai Mockup) -->
+        <section id="view-catalog" class="view-section active">
+            <div class="hero-banner">
+                <div class="hero-blob-left"></div>
+                <div class="hero-blob-right"></div>
+                <div class="hero-copy">
+                    <h1>
+                        Toko Kampus Perbanas<br>
+                        <span class="hero-gold">Lengkap, Murah, dan Praktis!</span>
+                    </h1>
+                    <p>Untuk kebutuhan kuliah dan gaya hidup mahasiswa Perbanas</p>
+                    <div class="hero-status-row">
+                        <span id="health-pill" class="hero-chip">Memeriksa backend...</span>
+                        <span class="hero-chip">gRPC Pre-check + RabbitMQ + Kafka</span>
+                    </div>
+                </div>
+                <div class="hero-building" aria-hidden="true">
+                    <svg viewBox="0 0 320 175" width="300" height="165" fill="none">
+                        <rect x="35" y="34" width="250" height="141" rx="8" fill="#e8eef7"/>
+                        <rect x="45" y="44" width="110" height="131" fill="#d3dfef"/>
+                        <rect x="165" y="22" width="110" height="153" rx="6" fill="#f8fafc"/>
+                        <rect x="176" y="34" width="88" height="44" rx="4" fill="#1e3a8a" fill-opacity="0.12"/>
+                        <g fill="#2b4c7e" fill-opacity="0.72">
+                            <rect x="55" y="56" width="24" height="16" rx="2"/><rect x="86" y="56" width="24" height="16" rx="2"/><rect x="117" y="56" width="24" height="16" rx="2"/>
+                            <rect x="55" y="80" width="24" height="16" rx="2"/><rect x="86" y="80" width="24" height="16" rx="2"/><rect x="117" y="80" width="24" height="16" rx="2"/>
+                            <rect x="55" y="104" width="24" height="16" rx="2"/><rect x="86" y="104" width="24" height="16" rx="2"/><rect x="117" y="104" width="24" height="16" rx="2"/>
+                            <rect x="180" y="90" width="24" height="18" rx="2"/><rect x="210" y="90" width="24" height="18" rx="2"/><rect x="240" y="90" width="24" height="18" rx="2"/>
+                            <rect x="180" y="116" width="24" height="18" rx="2"/><rect x="210" y="116" width="24" height="18" rx="2"/><rect x="240" y="116" width="24" height="18" rx="2"/>
+                        </g>
+                        <rect x="195" y="144" width="52" height="31" rx="3" fill="#143d73"/>
+                        <image href="/static/perbanas-logo.png" x="190" y="36" width="60" height="44" preserveAspectRatio="xMidYMid meet"/>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="store-layout">
+                <!-- LEFT SIDEBAR: KATEGORI -->
+                <aside class="sidebar-card">
+                    <div class="sidebar-head">Kategori</div>
+                    <div id="category-list" class="category-list"></div>
+                </aside>
+
+                <!-- CENTER: PRODUCT GRID -->
+                <div class="catalog-center">
+                    <div id="products" class="product-grid">
+                        <div class="state-box">Memuat katalog produk dari layanan gudang...</div>
+                    </div>
+                </div>
+
+                <!-- RIGHT SIDEBAR: KERANJANG BELANJA -->
+                <aside id="cart-panel" class="sidebar-card cart-card">
+                    <div class="sidebar-head">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                        Keranjang Belanja
+                    </div>
+                    <div id="cart-items" class="cart-items">
+                        <div class="cart-empty">Keranjang masih kosong. Klik <strong>Pesan</strong> pada produk untuk menambahkan.</div>
+                    </div>
+                    <div class="cart-footer">
+                        <div class="cart-total-row">
+                            <span>Total</span>
+                            <strong id="cart-total">Rp 0</strong>
+                        </div>
+                        <button id="checkout-btn" class="btn-checkout" onclick="checkoutCart()" disabled>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                            Buat Pesanan
+                        </button>
+                    </div>
+                </aside>
+            </div>
+
+            <!-- BOTTOM TRUST BAR -->
+            <div class="trust-bar">
+                <div class="trust-item">
+                    <div class="trust-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div>
+                    <div><strong>Pengiriman Cepat</strong><span>Ke seluruh area kampus</span></div>
+                </div>
+                <div class="trust-item">
+                    <div class="trust-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg></div>
+                    <div><strong>Transaksi Aman</strong><span>gRPC Pre-check &amp; Outbox</span></div>
+                </div>
+                <div class="trust-item">
+                    <div class="trust-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></div>
+                    <div><strong>Pantau Status Live</strong><span>Sinkronisasi Event Kafka</span></div>
+                </div>
+                <div class="trust-item">
+                    <div class="trust-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></div>
+                    <div><strong>Dukung Kampus Kita</strong><span>Bersama Perbanas</span></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: DAFTAR PESANAN -->
+        <section id="view-orders" class="view-section">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">READ MODEL · KAFKA CONSUMER A</span>
+                    <h2>Daftar Pesanan Saya</h2>
+                    <p class="muted">Pantau perkembangan status pesanan secara otomatis dan telusuri correlation ID.</p>
+                </div>
+                <div class="toolbar-inline">
+                    <input type="text" id="order-search" class="input-compact" placeholder="Cari TRX / Correlation ID..." oninput="renderOrders()">
+                    <select id="order-status-filter" class="select-compact" onchange="renderOrders()">
+                        <option value="all">Semua Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="queued">Dalam Antrean</option>
+                        <option value="allocated">Dialokasikan</option>
+                        <option value="dikemas">Dikemas</option>
+                        <option value="siap_diambil">Siap Diambil</option>
+                        <option value="selesai">Selesai</option>
+                        <option value="rejected">Ditolak</option>
+                    </select>
+                </div>
+            </div>
+            <div id="orders-list" class="orders-stack">
+                <div class="state-box">Memuat daftar pesanan...</div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: DETAIL & TIMELINE -->
+        <section id="view-timeline" class="view-section">
+            <div class="section-header">
+                <div>
+                    <span class="eyebrow">EVENT TIMELINE &amp; TRACEABILITY</span>
+                    <h2>Detail Transaksi &amp; Riwayat Event</h2>
+                    <p class="muted">Lacak command RabbitMQ dan event Kafka berdasarkan transaction_id &amp; correlation_id.</p>
+                </div>
+                <button class="btn-outline" onclick="switchView('orders')">← Kembali ke Daftar</button>
+            </div>
+            <div id="timeline-content" class="timeline-wrapper">
+                <div class="state-box">Pilih salah satu pesanan dari tab Pesanan untuk melihat timeline lengkapnya.</div>
+            </div>
+        </section>
+    </main>
+
+    <!-- LOGIN MODAL -->
+    <div id="login-modal" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Masuk Akun Pembeli</h3>
+                <button class="icon-close" onclick="closeLoginModal()" aria-label="Tutup">&times;</button>
+            </div>
+            <p class="muted">Silakan masuk menggunakan akun mahasiswa Perbanas untuk melakukan checkout pesanan.</p>
+            <form onsubmit="submitLogin(event)">
+                <label class="field-label" for="login-username">Username</label>
+                <input id="login-username" class="field-input" type="text" value="mahasiswa" required>
+                <label class="field-label" for="login-password">Password</label>
+                <input id="login-password" class="field-input" type="password" value="mahasiswa123" required>
+                <div id="login-error" class="form-error hidden"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-ghost" onclick="closeLoginModal()">Cancel</button>
+                    <button type="submit" class="btn-navy">Masuk</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/static/script.js?v=6"></script>
+</body>
+</html>
