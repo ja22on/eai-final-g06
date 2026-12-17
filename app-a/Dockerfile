@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-bookworm
 
 WORKDIR /app
 COPY requirements.txt .
@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY contracts ./contracts
 COPY app-a ./app-a
 COPY scripts ./scripts
+COPY tests ./tests
 
 RUN python -m grpc_tools.protoc -I contracts --python_out=app-a --grpc_python_out=app-a contracts/stock.proto
 

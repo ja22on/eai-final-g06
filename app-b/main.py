@@ -409,3 +409,8 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 @app.get("/", include_in_schema=False)
 def home():
     return FileResponse(str(BASE_DIR / "templates" / "index.html"))
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(str(BASE_DIR / "static" / "perbanas-logo.png"))

@@ -186,7 +186,7 @@ async function checkHealth() {
     }
 }
 
-async function loadProducts() {
+async function loadProducts(forceErrorDisplay = false) {
     const container = document.getElementById("products");
     try {
         const res = await fetch("/v1/catalog");
@@ -201,12 +201,16 @@ async function loadProducts() {
         renderCatalog();
         renderCart();
     } catch (err) {
-        container.innerHTML = `
-            <div class="state-box error">
-                <p><strong>Katalog tidak dapat dimuat:</strong> ${escapeHtml(err.message)}</p>
-                <button class="btn-outline" onclick="loadProducts()">Coba Lagi</button>
-            </div>
-        `;
+        if (STATE.products.length === 0 || forceErrorDisplay) {
+            container.innerHTML = `
+                <div class="state-box error">
+                    <p><strong>Katalog tidak dapat dimuat:</strong> ${escapeHtml(err.message)}</p>
+                    <button class="btn-outline" onclick="loadProducts(true)">Coba Lagi</button>
+                </div>
+            `;
+        } else {
+            console.warn("Background catalog refresh gagal:", err.message);
+        }
     }
 }
 
@@ -249,19 +253,19 @@ function renderCatalog() {
     }
 
     container.innerHTML = filtered.map(p => {
-        const stock = Number(p.stock || 0);
+        const stock = Number(p.stock ?? 0);
         const cls = stock <= 0 ? "out" : stock <= 10 ? "low" : "";
         return `
             <article class="product-card">
                 <div class="product-thumb">
-                    <span class="stock-pill-mini ${cls}">${stock <= 0 ? "Habis" : `Stok ${stock}`}</span>
+                    <span class="stock-pill-mini ${cls}">Stok ${stock}</span>
                     ${productIllustration(p.name, 78)}
                 </div>
                 <div>
                     <h3 class="product-name">${escapeHtml(p.name)}</h3>
                     <div class="product-price">${rupiah(p.price)}</div>
                 </div>
-                <button class="btn-order-card" onclick="addToCart(${p.id})" ${stock <= 0 ? "disabled" : ""}>
+                <button class="btn-order-card" onclick="addToCart(${p.id})">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
                     Pesan
                 </button>
@@ -275,8 +279,8 @@ function addToCart(productId) {
     if (!prod) return;
     const existing = STATE.cart.find(item => item.product_id === productId);
     if (existing) {
-        if (existing.quantity >= 20 || existing.quantity >= prod.stock) {
-            showToast(`Maksimal stok/pesanan tercapai untuk ${prod.name}`, "error");
+        if (existing.quantity >= 20) {
+            showToast(`Maksimal 20 unit per pesanan untuk ${prod.name}`, "error");
             return;
         }
         existing.quantity += 1;
@@ -520,10 +524,12 @@ async function openTimeline(transactionId, navigate = true) {
 renderAuth();
 renderCart();
 checkHealth();
-loadProducts();
+loadProducts(true);
 loadOrders();
 setInterval(() => {
     loadOrders();
-    loadProducts();
     checkHealth();
 }, 3000);
+setInterval(() => {
+    loadProducts(false);
+}, 15000);

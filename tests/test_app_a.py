@@ -86,6 +86,64 @@ def test_create_order_requires_auth_and_saves_outbox_atomically(tmp_path, monkey
     asyncio.run(run_http())
 
 
+def test_catalog_shows_stock_and_order_queues_even_when_precheck_unavailable(tmp_path, monkeypatch):
+    _, mods = _setup_app_a(tmp_path, monkeypatch)
+
+    class CatalogAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url, **kwargs):
+            req = httpx.Request("GET", url)
+            return httpx.Response(
+                200,
+                json=[{"id": 5, "sku": "PRB-005", "name": "Lanyard Kampus", "category": "Aksesoris", "price": 20000, "stock": 2}],
+                request=req,
+            )
+
+    async def fake_grpc_low_stock(**kwargs):
+        return {
+            "found": True,
+            "available": False,
+            "product_id": kwargs["product_id"],
+            "product_name": "Lanyard Kampus",
+            "price": 20000,
+            "available_stock": 2,
+            "message": "Stok tidak mencukupi (tersedia 2 unit)",
+            "correlation_id": kwargs["correlation_id"],
+        }
+
+    monkeypatch.setattr(mods["main"], "check_stock_availability", fake_grpc_low_stock)
+    token = mods["auth"].create_access_token("mahasiswa", "pembeli")
+    transport = httpx.ASGITransport(app=mods["main"].app)
+    real_async_client = httpx.AsyncClient
+
+    async def run_http():
+        async with real_async_client(transport=transport, base_url="http://test") as client:
+            monkeypatch.setattr(mods["main"].httpx, "AsyncClient", CatalogAsyncClient)
+            cat_res = await client.get("/v1/catalog")
+            assert cat_res.status_code == 200
+            items = cat_res.json()
+            assert len(items) == 1
+            assert items[0]["stock"] == 2
+
+            ord_res = await client.post(
+                "/v1/orders",
+                json={"product_id": 5, "quantity": 10},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert ord_res.status_code == 202
+            assert ord_res.json()["status"] == "pending"
+
+    asyncio.run(run_http())
+
+
 def test_kafka_consumer_deduplication_and_version_guard(tmp_path, monkeypatch):
     db_file, mods = _setup_app_a(tmp_path, monkeypatch)
     db = mods["database"]

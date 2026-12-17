@@ -131,7 +131,17 @@ async def catalog():
                     status_code=502,
                     detail="Respons katalog gudang tidak valid",
                 )
-            return data
+            return [
+                {
+                    "id": item["id"],
+                    "sku": item.get("sku", ""),
+                    "name": item["name"],
+                    "category": item.get("category", "Umum"),
+                    "price": item["price"],
+                    "stock": item.get("stock", 0),
+                }
+                for item in data
+            ]
     except httpx.TimeoutException:
         raise HTTPException(
             status_code=504,
@@ -197,7 +207,16 @@ def get_order_detail(transaction_id: str):
 
 def generate_simple_ids() -> tuple[str, str]:
     with get_connection() as conn:
-        seq = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] + 1
+        count_seq = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+        max_row = conn.execute(
+            """
+            SELECT COALESCE(MAX(CAST(SUBSTR(transaction_id, 5) AS INTEGER)), 0)
+            FROM orders
+            WHERE transaction_id LIKE 'TRX-____'
+              AND SUBSTR(transaction_id, 5) GLOB '[0-9][0-9][0-9][0-9]'
+            """
+        ).fetchone()[0]
+        seq = max(count_seq, int(max_row or 0)) + 1
         while True:
             tx_id = f"TRX-{seq:04d}"
             exists = conn.execute(
@@ -229,12 +248,6 @@ async def create_order(
 
     if not grpc_result["found"]:
         raise HTTPException(status_code=404, detail=grpc_result["message"])
-
-    if not grpc_result["available"]:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Pre-check gRPC: {grpc_result['message']}",
-        )
 
     now = utc_now_iso()
     message_id = str(uuid.uuid4())
@@ -299,7 +312,7 @@ async def create_order(
                 transaction_id,
                 correlation_id,
                 message_id,
-                f"Pre-check gRPC OK: {grpc_result['message']}; transaksi & outbox command disimpan",
+                "Pre-check gRPC selesai (produk terverifikasi); transaksi & outbox command disimpan",
                 now,
             ),
         )
@@ -324,3 +337,8 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 @app.get("/", include_in_schema=False)
 def home():
     return FileResponse(str(BASE_DIR / "templates" / "index.html"))
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(str(BASE_DIR / "static" / "perbanas-logo.png"))
